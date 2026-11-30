@@ -1632,6 +1632,15 @@ line
 			buf.String(),
 		)
 	})
+	t.Run("add heredoc multiline value ", func(t *testing.T) {
+		f := Empty(AllowHeredocMultilineValues(true))
+		k, _ := f.Section("Default").NewHeredocKey("k", "value1\n", "EOT")
+		var b bytes.Buffer
+		_, err := f.Write(&b)
+		require.NoError(t, err)
+		assert.Equal(t, "EOT", k.heredoc)
+		assert.Equal(t, "[Default]\nk = <<EOT\nvalue1\nEOT\n", b.String())
+	})
 }
 
 func Test_NestedValuesSpanningSections(t *testing.T) {

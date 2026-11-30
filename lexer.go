@@ -308,11 +308,12 @@ func (l *lexer) readValue(in string) (string, error) {
 }
 
 // at least: '<<X', must end with '\n'
-var reg = regexp.MustCompile(`^(<<[A-Za-z0-9!#$%&(\)*+,\-./:;=?@[\\\]^_{|}~]+)[\t ]*\n$`)
+var heredocStartReg = regexp.MustCompile(`^(<<[A-Za-z0-9!#$%&(\)*+,\-./:;=?@[\\\]^_{|}~]+)[\t ]*\n$`)
 
 // valueQuote returns the quote that opens line as a quoted value: `"""`, "`",
 // or `"` with UnescapeValueDoubleQuotes. Single quotes and plain double
-// quotes are handled later, as surrounding quotes.
+// quotes are handled later, as surrounding quotes. It also return the heredoc
+// delimiter with AllowHeredocMultilineValues.
 func (l *lexer) valueQuote(line string) string {
 	switch {
 	case len(line) > 3 && line[:3] == `"""`:
@@ -322,7 +323,7 @@ func (l *lexer) valueQuote(line string) string {
 	case l.opts.UnescapeValueDoubleQuotes && line[0] == '"':
 		return `"`
 	case l.opts.AllowHeredocMultilineValues && len(line) > 3 && line[:2] == `<<`:
-		data := reg.FindStringSubmatch(line)
+		data := heredocStartReg.FindStringSubmatch(line)
 		if len(data) == 0 || len(data[1]) < 3 {
 			// bad heredoc
 			return ""
@@ -366,6 +367,9 @@ func (l *lexer) readQuoted(line, q string) (string, error) {
 			b.WriteString(next)
 		case inHeredoc && i != 0:
 			// heredoc must start the line, no space allowed before
+			b.WriteString(next)
+		case inHeredoc && i == 0 && (len(next) != len(l.heredoc)+1 || next[len(l.heredoc)] != '\n'):
+			// must end with 'HEREDOC\n', no other char
 			b.WriteString(next)
 		default:
 			b.WriteString(next[:i])
