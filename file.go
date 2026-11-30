@@ -418,15 +418,23 @@ func (f *File) loadSource(s dataSource) error {
 // *Section and *Key values, so pointers to them see the new contents. On
 // error the file is unchanged.
 func (f *File) Reload() error {
-	f.maybeRLock()
-	sources := f.dataSources
-	f.maybeRUnlock()
-	next := &File{options: f.options, byName: make(map[string][]*Section)}
-	if err := next.load(sources); err != nil {
-		return err
-	}
+	var next *File
+	for {
+		f.maybeRLock()
+		sources := f.dataSources
+		f.maybeRUnlock()
+		next = &File{options: f.options, byName: make(map[string][]*Section)}
+		if err := next.load(sources); err != nil {
+			return err
+		}
 
-	f.maybeLock()
+		f.maybeLock()
+		if len(sources) == len(f.dataSources) {
+			break
+		}
+		// Append added sources while we were loading. Retry with the full list.
+		f.maybeUnlock()
+	}
 	defer f.maybeUnlock()
 	for name, secs := range next.byName {
 		old := f.byName[name]
