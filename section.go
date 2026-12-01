@@ -3,6 +3,7 @@ package ini
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -151,6 +152,27 @@ func (s *Section) NewKey(name, val string) (*Key, error) {
 	return key, err
 }
 
+var heredocIdentifierReg = regexp.MustCompile(`^[A-Za-z0-9!#$%&(\)*+,\-./:;=?@[\\\]^_{|}~]+$`)
+
+// NewHeredocKey creates a new heredoc multiline key to given section. DO NOT USE
+// [NewKey] for heredoc values.
+func (s *Section) NewHeredocKey(name, val, heredocIdentifier string) (*Key, error) {
+	s.f.maybeLock()
+	defer s.f.maybeUnlock()
+	key, err := s.current().addKey(name, val)
+	if s.f.options.AllowHeredocMultilineValues {
+		// if AllowHeredocMultilineValues not set, treat as regular value
+		if !heredocIdentifierReg.MatchString(heredocIdentifier) {
+			return key, errors.New("invalid heredoc identifier")
+		}
+		key.heredoc = heredocIdentifier
+	}
+	if err == nil {
+		s.attach()
+	}
+	return key, err
+}
+
 // addKey is NewKey for a caller that holds the lock.
 func (s *Section) addKey(name, val string) (*Key, error) {
 	if len(name) == 0 {
@@ -293,7 +315,6 @@ func (s *Section) ParentKeys() []*Key {
 		} else {
 			break
 		}
-
 	}
 	return parentKeys
 }
