@@ -1640,6 +1640,10 @@ line
 		require.NoError(t, err)
 		assert.Equal(t, "EOT", k.heredoc)
 		assert.Equal(t, "[Default]\nk = <<EOT\nvalue1\nEOT\n", b.String())
+		_, err = f.Section("Default").NewHeredocKey("k", "value1\n", " EOT")
+		require.Error(t, err)
+		_, err = f.Section("Default").NewHeredocKey("k", "value1\n", "E'OT")
+		require.Error(t, err)
 	})
 }
 
