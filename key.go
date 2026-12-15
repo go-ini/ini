@@ -492,8 +492,10 @@ func splitList(str, delim string) []string {
 	buf.Grow(len(str))
 
 	i := 0
+	endedWithDelim := false
 	for {
 		if str[i] == '\\' {
+			endedWithDelim = false
 			i++
 			if i >= len(str) {
 				break
@@ -510,7 +512,9 @@ func splitList(str, delim string) []string {
 			i += len(delim)
 			vals = append(vals, strings.TrimSpace(buf.String()))
 			buf.Reset()
+			endedWithDelim = true
 		} else {
+			endedWithDelim = false
 			r, size := utf8.DecodeRuneInString(str[i:])
 			i += size
 			buf.WriteRune(r)
@@ -521,7 +525,7 @@ func splitList(str, delim string) []string {
 		}
 	}
 
-	if buf.Len() > 0 {
+	if buf.Len() > 0 || endedWithDelim {
 		vals = append(vals, strings.TrimSpace(buf.String()))
 	}
 

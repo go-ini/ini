@@ -332,6 +332,10 @@ func TestKey_Helpers(t *testing.T) {
 			assert.Equal(t, []string{`value1\`, `value\\2`}, sec.Key("key4").Strings(","))
 			assert.Equal(t, []string{"value1,, value2"}, sec.Key("key5").Strings(",,"))
 			assert.Equal(t, []string{"aaa", "bbb and space", "ccc"}, sec.Key("key6").Strings(" "))
+			assert.Equal(t, []string{"1", "2", ""}, splitList("1,2,", ","))
+			assert.Equal(t, []string{"", "1"}, splitList(",1", ","))
+			assert.Equal(t, []string{"1", "", "2"}, splitList("1,,2", ","))
+			assert.Equal(t, []string{}, splitList("", ","))
 		})
 
 	})
