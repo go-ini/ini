@@ -51,6 +51,8 @@ In v1, `f.Section("server").Key("PORT")` added an empty `[server]` section and `
 
 `ini.List` gives 0 for an out-of-range element, as for any element that doesn't parse. v1's `Ints` and friends kept the clamped value, such as `math.MaxInt64` or `+Inf`.
 
+A trailing delimiter keeps its empty final element, as a leading or doubled delimiter does: `Key.Strings(",")` of `1,2,` is `["1" "2" ""]`, where v1 dropped it. The typed readers see that element too, so `ini.List[int]` of `80, 443,` is `[80 443 0]` and `ini.StrictList[int]` and `StrictMapTo` report it as an element that doesn't parse. Remove a trailing delimiter from the value if it isn't meant as an empty element.
+
 ### Struct mapping
 
 `MapTo`, `StrictMapTo` and `ReflectFrom` return errors instead of panicking on unsupported types and nil targets. Named types and pointer fields map, and a recursive type is followed one level deep. Valid input can also behave differently:

@@ -1222,6 +1222,11 @@ func TestStrictMapTo_InvalidSliceElement(t *testing.T) {
 	require.NoError(t, MapTo(&c, []byte("Is = 1,x,3\n")))
 	assert.Equal(t, []int{1, 0, 3}, c.Is)
 	assert.Error(t, StrictMapTo(&c, []byte("Is = 1,x,3\n")))
+
+	// A trailing delimiter's empty element is an invalid element too.
+	require.NoError(t, MapTo(&c, []byte("Is = 80,443,\n")))
+	assert.Equal(t, []int{80, 443, 0}, c.Is)
+	assert.Error(t, StrictMapTo(&c, []byte("Is = 80,443,\n")))
 }
 
 func TestMapTo_ZeroAndNegativeDuration(t *testing.T) {

@@ -336,6 +336,16 @@ func TestKey_Helpers(t *testing.T) {
 			assert.Equal(t, []string{"", "1"}, splitList(",1", ","))
 			assert.Equal(t, []string{"1", "", "2"}, splitList("1,,2", ","))
 			assert.Equal(t, []string{}, splitList("", ","))
+
+			// The trailing empty element reaches the typed readers too.
+			ports, err := Load([]byte("ports = 80, 443,\n"))
+			require.NoError(t, err)
+			k := ports.Section("").Key("ports")
+			assert.Equal(t, []string{"80", "443", ""}, k.Strings(","))
+			assert.Equal(t, []int{80, 443, 0}, List[int](k, ","))
+			assert.Equal(t, []int{80, 443}, ValidList[int](k, ","))
+			_, err = StrictList[int](k, ",")
+			assert.Error(t, err)
 		})
 
 	})
