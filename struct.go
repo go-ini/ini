@@ -777,7 +777,15 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 			if tooDeep(path, structType) {
 				continue
 			}
-			if err := s.encodeStruct(field, path); err != nil {
+			// MapTo reads a named field from the child section if there is
+			// one, so write it there.
+			fieldSection := s
+			if rawName != "" {
+				if sec, err := s.f.GetSection(s.name + s.f.options.ChildSectionDelimiter + rawName); err == nil {
+					fieldSection = sec
+				}
+			}
+			if err := fieldSection.encodeStruct(field, path); err != nil {
 				return fmt.Errorf("reflect from field %q: %v", fieldName, err)
 			}
 			continue
