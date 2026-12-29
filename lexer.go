@@ -460,8 +460,15 @@ func skipBOM(src string) string {
 func (f *File) parse(src string) error {
 	l := &lexer{src: skipBOM(src), opts: &f.options}
 
-	// Ignore error because default section name is never empty string.
-	section, _ := f.addSection(f.options.DefaultSection)
+	// Keys before the first header go to the default section there is, so
+	// that with AllowNonUniqueSections a later source doesn't get its own.
+	var section *Section
+	if secs := f.byName[f.defaultSectionName()]; len(secs) > 0 {
+		section = secs[0]
+	} else {
+		// Ignore error because default section name is never empty string.
+		section, _ = f.addSection(f.options.DefaultSection)
+	}
 
 	var lastRegularKey *Key
 	count := 1 // Counter for auto-increment key names ("-"), per section.

@@ -242,6 +242,38 @@ AllowedIPs = 192.168.2.4/32
 	})
 }
 
+func TestFile_NonUniqueSectionsDefaultSection(t *testing.T) {
+	t.Run("later sources overwrite keys", func(t *testing.T) {
+		f, err := LoadSources([]any{[]byte("a = 1\nb = 1\n"), []byte("a = 2\n[s]\nk = v\n")}, AllowNonUniqueSections(true))
+		require.NoError(t, err)
+		assert.Equal(t, []string{DefaultSection, "s"}, f.SectionNames())
+		assert.Equal(t, map[string]string{"a": "2", "b": "1"}, f.Section("").KeyValues())
+	})
+
+	t.Run("source after a missing file", func(t *testing.T) {
+		f, err := LoadSources([]any{filepath.Join(t.TempDir(), "missing.ini"), []byte("a = 1\n")}, AllowNonUniqueSections(true), IgnoreMissingFiles(true))
+		require.NoError(t, err)
+		assert.Equal(t, "1", f.Section("").Key("a").String())
+	})
+
+	t.Run("append to an empty file", func(t *testing.T) {
+		for _, opt := range []LoadOption{CaseInsensitive(false), CaseInsensitive(true)} {
+			f := Empty(AllowNonUniqueSections(true), opt)
+			require.NoError(t, f.Append([]byte("a = 1\n")))
+			assert.Equal(t, "1", f.Section("").Key("a").String())
+			require.NoError(t, f.Reload())
+			assert.Equal(t, "1", f.Section("").Key("a").String())
+		}
+	})
+
+	t.Run("a header still starts another section", func(t *testing.T) {
+		f, err := Load([]byte("a = 1\n[DEFAULT]\na = 2\n"), AllowNonUniqueSections(true))
+		require.NoError(t, err)
+		assert.Equal(t, []string{DefaultSection, DefaultSection}, f.SectionNames())
+		assert.Equal(t, "1", f.Section("").Key("a").String())
+	})
+}
+
 func TestFile_NewRawSection(t *testing.T) {
 	f := Empty()
 	require.NotNil(t, f)
