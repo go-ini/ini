@@ -91,6 +91,7 @@ For ordinary files, `Write` output is byte-identical to v1's, apart from the par
 - With `CaseInsensitive`, `DeleteKey` matches names in any case.
 - With `AllowNonUniqueSections`, `ChildSections` lists each child once.
 - `Key.Strings("")`, a negative section index and `Section.Key("")` no longer hang or panic.
+- `Key.Strings` and slice fields keep bytes that are not valid UTF-8. v1 replaced them with U+FFFD.
 - Reads take the file's read lock, so they are safe while other goroutines change the file. v1 read values without it, as in `Key.String`. If the file never changes after loading, load it with `ini.Locking(false)`, which halves the time of a read.
 
 ## API changes

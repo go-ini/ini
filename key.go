@@ -503,17 +503,18 @@ func splitList(str, delim string) []string {
 				buf.WriteRune('\\')
 			}
 
-			r, size := utf8.DecodeRuneInString(str[i:])
+			// Copied as bytes, as the value may not be valid UTF-8.
+			_, size := utf8.DecodeRuneInString(str[i:])
+			buf.WriteString(str[i : i+size])
 			i += size
-			buf.WriteRune(r)
 		} else if strings.HasPrefix(str[i:], delim) {
 			i += len(delim)
 			vals = append(vals, strings.TrimSpace(buf.String()))
 			buf.Reset()
 		} else {
-			r, size := utf8.DecodeRuneInString(str[i:])
+			_, size := utf8.DecodeRuneInString(str[i:])
+			buf.WriteString(str[i : i+size])
 			i += size
-			buf.WriteRune(r)
 		}
 
 		if i >= len(str) {
