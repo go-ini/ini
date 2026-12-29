@@ -358,17 +358,20 @@ func (f *File) SectionNames() []string {
 
 // DeleteSection deletes a section or all sections with given name.
 func (f *File) DeleteSection(name string) {
-	secs, err := f.SectionsByName(name)
-	if err != nil {
-		return
+	if len(name) == 0 {
+		name = f.options.DefaultSection
+	}
+	if f.options.Insensitive || f.options.InsensitiveSections {
+		name = strings.ToLower(name)
 	}
 
-	for i := 0; i < len(secs); i++ {
-		// For non-unique sections, it is always needed to remove the first one so
-		// in the next iteration, the subsequent section continue having index 0.
-		// Ignoring the error as index 0 never returns an error.
-		_ = f.DeleteSectionWithIndex(name, 0)
+	f.maybeLock()
+	defer f.maybeUnlock()
+	if len(f.byName[name]) == 0 {
+		return
 	}
+	delete(f.byName, name)
+	f.sections = slices.DeleteFunc(f.sections, func(s *Section) bool { return s.name == name })
 }
 
 // DeleteSectionWithIndex deletes a section with given name and index.

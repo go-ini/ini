@@ -66,6 +66,7 @@ In v1, `f.Section("server").Key("PORT")` added an empty `[server]` section and `
   - Slice elements containing the delimiter or ending in a backslash are escaped.
   - Nil pointer fields are skipped.
   - Fields after an empty `nonunique` slice or a `StructReflector` field are written.
+  - With `AllowNonUniqueSections`, a `nonunique` field that is not empty deletes the sections the file had for it and for the struct fields in its elements, with their comments and other keys, and adds new ones at the end of the file, as `Section.ReflectFrom` does with a slice. v1 added the sections a second time. A struct field in the elements is written to one section for each element. v1 wrote all of them to the same section.
   - An `allowshadow` element containing the delimiter is an error, since it would read back as two elements.
   - In a file loaded without `AllowShadows`, an `allowshadow` slice of several elements is written as one value joined by the delimiter, which reads back as all of them. v1 wrote only the first element.
 

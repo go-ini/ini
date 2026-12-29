@@ -717,14 +717,48 @@ func isEmptyValue(v reflect.Value) bool {
 	return false
 }
 
+// lastIndex returns the index of the last section with the given name, as
+// stored, which the file has.
+func (f *File) lastIndex(name string) int {
+	f.maybeRLock()
+	defer f.maybeRUnlock()
+	return len(f.byName[name]) - 1
+}
+
 // StructReflector is the interface implemented by struct types that can extract themselves into INI objects.
 type StructReflector interface {
 	ReflectINIStruct(*File) error
 }
 
-// encodeStruct reflects the section from val. The path holds the struct types
-// being reflected from, see tooDeep.
-func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
+// reflection is the state of one ReflectFrom call.
+type reflection struct {
+	// written has the names of the sections reflected to so far. The ones a
+	// file had before are deleted when a nonunique field, or a section in one
+	// of its elements, is first written.
+	written map[string]bool
+}
+
+// markWritten records that sections with the given name are reflected to, and
+// reports whether they weren't before.
+func (r *reflection) markWritten(f *File, name string) bool {
+	if f.options.Insensitive || f.options.InsensitiveSections {
+		name = strings.ToLower(name)
+	}
+	if r.written[name] {
+		return false
+	}
+	if r.written == nil {
+		r.written = make(map[string]bool)
+	}
+	r.written[name] = true
+	return true
+}
+
+// encodeStruct reflects the section from val. In an element of a nonunique
+// field, sectionIndex is the index of its section, and the sections of its
+// struct fields have the same index, as decodeStruct reads them. Otherwise it
+// is -1. The path holds the struct types being reflected from, see tooDeep.
+func (s *Section) encodeStruct(val reflect.Value, r *reflection, sectionIndex int, path []reflect.Type) error {
 	if val.Kind() == reflect.Pointer {
 		val = val.Elem()
 	}
@@ -777,7 +811,7 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 			if tooDeep(path, structType) {
 				continue
 			}
-			if err := s.encodeStruct(field, path); err != nil {
+			if err := s.encodeStruct(field, r, sectionIndex, path); err != nil {
 				return fmt.Errorf("reflect from field %q: %v", fieldName, err)
 			}
 			continue
@@ -787,17 +821,21 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 			if tooDeep(path, structType) {
 				continue
 			}
-			// Note: The only error here is section doesn't exist.
-			sec, err := s.f.GetSection(fieldName)
-			if err != nil {
+			if r.markWritten(s.f, fieldName) && sectionIndex >= 0 && s.f.options.AllowNonUniqueSections {
+				s.f.DeleteSection(fieldName)
+			}
+			index := max(sectionIndex, 0)
+			sec, err := s.f.sectionWithIndex(fieldName, index)
+			for err != nil {
 				// Note: fieldName can never be empty here, ignore error.
-				sec, _ = s.f.NewSection(fieldName)
+				_, _ = s.f.NewSection(fieldName)
+				sec, err = s.f.sectionWithIndex(fieldName, index)
 			}
 
 			// Add comment from comment tag
 			s.f.defaultComment(&sec.comment, tpField.Tag.Get("comment"))
 
-			if err = sec.encodeStruct(field, path); err != nil {
+			if err = sec.encodeStruct(field, r, sectionIndex, path); err != nil {
 				return fmt.Errorf("reflect from field %q: %v", fieldName, err)
 			}
 			continue
@@ -818,6 +856,9 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 				continue
 			}
 
+			if r.markWritten(s.f, fieldName) && s.f.options.AllowNonUniqueSections {
+				s.f.DeleteSection(fieldName)
+			}
 			for i := 0; i < field.Len(); i++ {
 				elem := field.Index(i)
 				if elem.Kind() == reflect.Pointer && elem.IsNil() {
@@ -832,7 +873,7 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 				// Add comment from comment tag
 				s.f.defaultComment(&sec.comment, tpField.Tag.Get("comment"))
 
-				if err := sec.encodeStruct(elem, path); err != nil {
+				if err := sec.encodeStruct(elem, r, s.f.lastIndex(sec.name), path); err != nil {
 					return fmt.Errorf("reflect from field %q: %v", fieldName, err)
 				}
 			}
@@ -873,6 +914,8 @@ func (s *Section) ReflectFrom(v any) error {
 		typ = typ.Elem()
 	}
 
+	r := new(reflection)
+	r.markWritten(s.f, s.name)
 	if !s.f.isDefaultSection(s.name) && s.f.options.AllowNonUniqueSections &&
 		(typ.Kind() == reflect.Slice || typ.Kind() == reflect.Pointer) {
 		if typ.Kind() == reflect.Pointer && !isSectionsType(typ.Elem()) {
@@ -890,7 +933,7 @@ func (s *Section) ReflectFrom(v any) error {
 			if err != nil {
 				return err
 			}
-			return sec.encodeStruct(val.Elem(), nil)
+			return sec.encodeStruct(val.Elem(), r, -1, nil)
 		}
 
 		for i := 0; i < val.Len(); i++ {
@@ -904,7 +947,7 @@ func (s *Section) ReflectFrom(v any) error {
 				return err
 			}
 
-			err = sec.encodeStruct(elem, nil)
+			err = sec.encodeStruct(elem, r, s.f.lastIndex(sec.name), nil)
 			if err != nil {
 				return fmt.Errorf("reflect from %dth field: %v", i, err)
 			}
@@ -919,7 +962,7 @@ func (s *Section) ReflectFrom(v any) error {
 	s.f.maybeLock()
 	s = s.attach()
 	s.f.maybeUnlock()
-	return s.encodeStruct(val.Elem(), nil)
+	return s.encodeStruct(val.Elem(), r, -1, nil)
 }
 
 // ReflectFrom reflects file from given struct.
