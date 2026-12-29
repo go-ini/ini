@@ -90,6 +90,7 @@ For ordinary files, `Write` output is byte-identical to v1's, apart from the par
 - A `%(name)s` reference cycle is left unexpanded. v1 overflowed the stack and crashed.
 - With `CaseInsensitive`, `DeleteKey` matches names in any case.
 - With `AllowNonUniqueSections`, `ChildSections` lists each child once.
+- With `AllowNonUniqueSections`, keys before the first header of a later source go to the same default section as those of the first source. v1 put them in another one that `Section("")` does not return.
 - `Key.Strings("")`, a negative section index and `Section.Key("")` no longer hang or panic.
 - Reads take the file's read lock, so they are safe while other goroutines change the file. v1 read values without it, as in `Key.String`. If the file never changes after loading, load it with `ini.Locking(false)`, which halves the time of a read.
 
