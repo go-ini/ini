@@ -63,6 +63,7 @@ In v1, `f.Section("server").Key("PORT")` added an empty `[server]` section and `
 - A `nonunique` field with no matching sections is left unchanged. v1 failed.
 - When writing:
   - Times keep sub-second precision.
+  - An `extends` field with a name is written to the child section it is read from, if there is one. v1 wrote it to the section itself.
   - Slice elements containing the delimiter or ending in a backslash are escaped.
   - Nil pointer fields are skipped.
   - Fields after an empty `nonunique` slice or a `StructReflector` field are written.

@@ -614,6 +614,38 @@ name   = name
 	})
 }
 
+type testNamedExtend struct {
+	BaseStruct `ini:"base,extends"`
+	Extend     bool
+}
+
+func TestReflectFromNamedExtends(t *testing.T) {
+	for _, tc := range []struct {
+		name, data, want string
+	}{
+		{"child section", "[s]\nExtend = false\n\n[s.base]\nBase = false\n", "[s]\nExtend = true\n\n[s.base]\nBase = true\n"},
+		{"no child section", "[s]\nExtend = false\nBase   = false\n", "[s]\nExtend = true\nBase   = true\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := Load([]byte(tc.data))
+			require.NoError(t, err)
+			var v testNamedExtend
+			require.NoError(t, f.Section("s").MapTo(&v))
+			v.Base, v.Extend = true, true
+			require.NoError(t, f.Section("s").ReflectFrom(&v))
+
+			var buf bytes.Buffer
+			_, err = f.WriteTo(&buf)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, buf.String())
+
+			var got testNamedExtend
+			require.NoError(t, f.Section("s").StrictMapTo(&got))
+			assert.Equal(t, v, got)
+		})
+	}
+}
+
 func Test_ReflectFromStructNonUniqueSections(t *testing.T) {
 	t.Run("reflect from struct with non unique sections", func(t *testing.T) {
 		nonUnique := &testNonUniqueSectionsStruct{
