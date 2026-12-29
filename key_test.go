@@ -337,6 +337,25 @@ func TestKey_Helpers(t *testing.T) {
 	})
 }
 
+// Files in an encoding such as Latin-1 aren't valid UTF-8.
+func TestKey_StringsKeepsInvalidUTF8(t *testing.T) {
+	f, err := Load([]byte("k = caf\xe9, \\\xe9\\,\xff, b\n"))
+	require.NoError(t, err)
+	want := []string{"caf\xe9", "\\\xe9,\xff", "b"}
+	assert.Equal(t, want, f.Section("").Key("k").Strings(","))
+
+	type config struct {
+		K []string `ini:"k"`
+	}
+	var got config
+	require.NoError(t, f.MapTo(&got))
+	assert.Equal(t, want, got.K)
+
+	g := Empty()
+	require.NoError(t, g.ReflectFrom(&got))
+	assert.Equal(t, want, g.Section("").Key("k").Strings(","))
+}
+
 func TestKey_Values(t *testing.T) {
 	t.Run("", func(t *testing.T) {
 		f, err := Load([]byte(`
