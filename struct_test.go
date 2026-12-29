@@ -808,6 +808,35 @@ type testMapper struct {
 	PackageName string
 }
 
+func TestReflectFromChildSection(t *testing.T) {
+	type server struct {
+		Name string   `ini:"NAME" comment:"server name"`
+		Tags []string `ini:"tags"`
+	}
+	type config struct {
+		Parent server `ini:"server"`
+		Child  server `ini:"server.child"`
+	}
+	want := config{
+		Parent: server{Name: "parent", Tags: []string{"a"}},
+		Child:  server{Name: "child", Tags: []string{"b", "c"}},
+	}
+
+	for _, opts := range [][]LoadOption{nil, {CaseInsensitive(true)}, {AllowShadows(true)}} {
+		f := Empty(opts...)
+		// The second time, the keys are there and are overwritten.
+		for range 2 {
+			require.NoError(t, f.ReflectFrom(&want))
+			assert.Equal(t, 2, len(f.Section("server.child").Keys()))
+			assert.Empty(t, f.Section("server").Key("NAME").Values()[1:])
+
+			var got config
+			require.NoError(t, f.StrictMapTo(&got))
+			assert.Equal(t, want, got)
+		}
+	}
+}
+
 func Test_NameGetter(t *testing.T) {
 	t.Run("test name mappers", func(t *testing.T) {
 		assert.NoError(t, MapTo(&testMapper{}, []byte("packag_name=ini"), NameMapping(TitleUnderscore)))

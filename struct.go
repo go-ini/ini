@@ -839,9 +839,11 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 			continue
 		}
 
-		// Note: Same reason as section.
-		key, err := s.GetKey(fieldName)
-		if err != nil {
+		// Unlike GetKey, don't look in parent sections, whose values must not
+		// change.
+		key := s.ownKey(fieldName)
+		if key == nil {
+			// Note: Same reason as section.
 			key, _ = s.NewKey(fieldName, "")
 		}
 
@@ -849,7 +851,7 @@ func (s *Section) encodeStruct(val reflect.Value, path []reflect.Type) error {
 		s.f.defaultComment(&key.comment, tpField.Tag.Get("comment"))
 
 		delim := parseDelim(tpField.Tag.Get("delim"))
-		if err = encodeValue(tpField.Type, key, field, delim, allowShadow); err != nil {
+		if err := encodeValue(tpField.Type, key, field, delim, allowShadow); err != nil {
 			return fmt.Errorf("reflect field %q: %v", fieldName, err)
 		}
 
