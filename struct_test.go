@@ -709,6 +709,86 @@ AllowedIPs   = 10.2.0.6/32\,fd00:2::6/128
 	})
 }
 
+func TestReflectFromNonUniqueRoundTrip(t *testing.T) {
+	type options struct {
+		Level int
+	}
+	type peer struct {
+		Key     string
+		Options options `ini:"Peer.Options"`
+	}
+	type config struct {
+		Name  string
+		Peers []peer `ini:"Peer,nonunique"`
+	}
+	write := func(t *testing.T, f *File) string {
+		var buf bytes.Buffer
+		_, err := f.WriteTo(&buf)
+		require.NoError(t, err)
+		return buf.String()
+	}
+	const data = `Name = n
+
+[Peer]
+Key = a
+
+[Peer.Options]
+Level = 1
+
+[Peer]
+Key = b
+
+[Peer.Options]
+Level = 2
+`
+
+	t.Run("sections in elements", func(t *testing.T) {
+		want := config{Name: "n", Peers: []peer{{"a", options{1}}, {"b", options{2}}}}
+		for _, opt := range []LoadOption{CaseInsensitiveSections(false), CaseInsensitiveSections(true)} {
+			f := Empty(AllowNonUniqueSections(true), opt)
+			require.NoError(t, f.ReflectFrom(&want))
+			var got config
+			require.NoError(t, f.StrictMapTo(&got))
+			assert.Equal(t, want, got)
+		}
+
+		f := Empty(AllowNonUniqueSections(true))
+		require.NoError(t, f.ReflectFrom(&want))
+		assert.Equal(t, data, write(t, f))
+
+		f = Empty(AllowNonUniqueSections(true))
+		require.NoError(t, f.Section("Peer").ReflectFrom([]*peer{&want.Peers[0], &want.Peers[1]}))
+		var peers []peer
+		require.NoError(t, f.Section("Peer").StrictMapTo(&peers))
+		assert.Equal(t, want.Peers, peers)
+	})
+
+	t.Run("sections the file had are replaced", func(t *testing.T) {
+		f, err := Load([]byte(data), AllowNonUniqueSections(true))
+		require.NoError(t, err)
+		var cfg config
+		require.NoError(t, f.MapTo(&cfg))
+		require.NoError(t, f.ReflectFrom(&cfg))
+		assert.Equal(t, data, write(t, f))
+
+		cfg.Peers = cfg.Peers[1:]
+		require.NoError(t, f.ReflectFrom(&cfg))
+		assert.Equal(t, "Name = n\n\n[Peer]\nKey = b\n\n[Peer.Options]\nLevel = 2\n", write(t, f))
+	})
+
+	t.Run("fields that share a section name", func(t *testing.T) {
+		type item struct{ V int }
+		type shared struct {
+			A []item `ini:"item,nonunique"`
+			B []item `ini:"item,nonunique"`
+		}
+		f, err := Load([]byte("[item]\nV = 0\n"), AllowNonUniqueSections(true))
+		require.NoError(t, err)
+		require.NoError(t, f.ReflectFrom(&shared{A: []item{{1}}, B: []item{{2}}}))
+		assert.Equal(t, "[item]\nV = 1\n\n[item]\nV = 2\n", write(t, f))
+	})
+}
+
 // Inspired by https://github.com/go-ini/ini/issues/196
 func TestMapToAndReflectFromStructWithShadows(t *testing.T) {
 	t.Run("map to struct and then reflect with shadows should generate original config content", func(t *testing.T) {
