@@ -229,6 +229,17 @@ func (s *Section) GetKey(name string) (*Key, error) {
 	return key, nil
 }
 
+// ownKey returns the key in s with the given name, or nil. It doesn't look
+// in parent sections.
+func (s *Section) ownKey(name string) *Key {
+	s.f.maybeRLock()
+	defer s.f.maybeRUnlock()
+	if s.f.options.Insensitive || s.f.options.InsensitiveKeys {
+		name = strings.ToLower(name)
+	}
+	return s.current().keyByName(name)
+}
+
 // HasKey returns true if section contains a key with given name.
 func (s *Section) HasKey(name string) bool {
 	key, _ := s.GetKey(name)
