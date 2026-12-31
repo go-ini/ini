@@ -285,18 +285,18 @@ func (l *lexer) readValue(in string) (string, error) {
 		line = l.cutInlineComment(line)
 	}
 
-	switch {
-	case !l.opts.PreserveSurroundingQuotes && (hasSurroundedQuote(line, '\'') || hasSurroundedQuote(line, '"')):
+	if !l.opts.PreserveSurroundingQuotes && (hasSurroundedQuote(line, '\'') || hasSurroundedQuote(line, '"')) {
 		return line[1 : len(line)-1], nil
-	case l.opts.UnescapeValueCommentSymbols:
+	}
+	if l.opts.UnescapeValueCommentSymbols {
 		// Last symbol first, so \; is unescaped before \#.
 		symbols := []rune(l.opts.CommentSymbols)
 		for i := len(symbols) - 1; i >= 0; i-- {
 			c := string(symbols[i])
 			line = strings.ReplaceAll(line, `\`+c, c)
 		}
-		return line, nil
-	case l.opts.AllowPythonMultilineValues && endsLine:
+	}
+	if l.opts.AllowPythonMultilineValues && endsLine {
 		return l.readPythonMultilines(line), nil
 	}
 	return line, nil
