@@ -525,25 +525,27 @@ func (f *File) writeToBuffer(opts []WriteOption) (*bytes.Buffer, error) {
 	// it is a comment symbol, otherwise the first one. Without comment
 	// symbols, a comment can't be written so that it reads back.
 	symbols := f.options.CommentSymbols
-	commentPrefix := ";"
+	commentSymbol := ";"
 	if !strings.Contains(symbols, ";") && symbols != "" {
 		r, _ := utf8.DecodeRuneInString(symbols)
-		commentPrefix = string(r)
+		commentSymbol = string(r)
 	}
-	// formatComment puts the comment symbol of line, or commentPrefix, and a
-	// space before its text.
+	// Keep an existing symbol and put the configured prefix before the text.
 	formatComment := func(line string, trim bool) (string, error) {
 		if symbols == "" {
 			return "", errors.New("cannot write comment: no comment symbols set")
+		}
+		if strings.ContainsAny(o.commentPrefix, "\r\n") {
+			return "", errors.New("cannot write comment: prefix has a line break")
 		}
 		if trim {
 			line = strings.TrimSpace(line)
 		}
 		if !startsWithAny(line, symbols) {
-			return commentPrefix + " " + line, nil
+			return commentSymbol + o.commentPrefix + line, nil
 		}
 		_, n := utf8.DecodeRuneInString(line)
-		return line[:n] + " " + strings.TrimSpace(line[n:]), nil
+		return line[:n] + o.commentPrefix + strings.TrimSpace(line[n:]), nil
 	}
 
 	// keyLine returns the line that writes val as a value of key, written as
@@ -641,6 +643,11 @@ func (f *File) writeToBuffer(opts []WriteOption) (*bytes.Buffer, error) {
 	var vals, lines []string
 	var empty []bool
 	lastSectionIdx := len(f.sections) - 1
+	writeSectionGap := func() {
+		for range o.blankLines {
+			buf.WriteString(lineBreak)
+		}
+	}
 	for i, sec := range f.sections {
 		sname := sec.name
 		if strings.Contains(sname, "\n") {
@@ -698,11 +705,8 @@ func (f *File) writeToBuffer(opts []WriteOption) (*bytes.Buffer, error) {
 				return nil, err
 			}
 
-			if o.blankLines && !isLastSection {
-				// Put a line between sections
-				if _, err := buf.WriteString(lineBreak); err != nil {
-					return nil, err
-				}
+			if !isLastSection {
+				writeSectionGap()
 			}
 			continue
 		}
@@ -837,6 +841,9 @@ func (f *File) writeToBuffer(opts []WriteOption) (*bytes.Buffer, error) {
 				}
 			}
 
+			if o.prettyField {
+				buf.WriteString(lineBreak)
+			}
 			// The lexer gives a key the comment before its last line, so a
 			// key written on several lines has its comment there.
 			last := len(lines) - 1
@@ -869,11 +876,8 @@ func (f *File) writeToBuffer(opts []WriteOption) (*bytes.Buffer, error) {
 			return nil, err
 		}
 
-		if o.blankLines && !isLastSection {
-			// Put a line between sections
-			if _, err := buf.WriteString(lineBreak); err != nil {
-				return nil, err
-			}
+		if !isLastSection {
+			writeSectionGap()
 		}
 	}
 

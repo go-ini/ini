@@ -227,7 +227,9 @@ type writeOptions struct {
 	lineBreak         string
 	keyValueDelimiter string
 	defaultHeader     bool
-	blankLines        bool
+	commentPrefix     string
+	blankLines        int
+	prettyField       bool
 	alignDelimiters   bool
 	formatLeft        string
 	formatRight       string
@@ -240,7 +242,8 @@ func newWriteOptions(opts []WriteOption) writeOptions {
 	o := writeOptions{
 		lineBreak:         "\n",
 		keyValueDelimiter: "=",
-		blankLines:        true,
+		commentPrefix:     " ",
+		blankLines:        1,
 		alignDelimiters:   true,
 	}
 	if runtime.GOOS == "windows" && !inTest {
@@ -274,10 +277,33 @@ func WriteDelimiter(delimiter string) WriteOption {
 // DefaultHeader writes the header of the default section.
 func DefaultHeader(v bool) WriteOption { return func(o *writeOptions) { o.defaultHeader = v } }
 
-// BlankLineBetweenSections sets whether to put an empty line between
-// sections. The default is true.
+// CommentPrefix puts prefix between the comment symbol and the text of each
+// comment line. The default is one space. Use "" to omit the space.
+// A prefix containing a line break is rejected when writing a comment.
+func CommentPrefix(prefix string) WriteOption {
+	return func(o *writeOptions) { o.commentPrefix = prefix }
+}
+
+// SectionsBlankLines sets the number of blank lines between sections.
+// The default is one. Zero and negative counts omit the blank lines.
+// The last of this option and BlankLineBetweenSections takes precedence.
+func SectionsBlankLines(count int) WriteOption {
+	return func(o *writeOptions) { o.blankLines = max(0, count) }
+}
+
+// BlankLineBetweenSections sets the number of blank lines between sections
+// to one when blank is true and zero otherwise. The default is true.
 func BlankLineBetweenSections(blank bool) WriteOption {
-	return func(o *writeOptions) { o.blankLines = blank }
+	if blank {
+		return SectionsBlankLines(1)
+	}
+	return SectionsBlankLines(0)
+}
+
+// PrettyField puts a blank line before each key, including its comment.
+// Repeated values of a key stay together. The default is false.
+func PrettyField(v bool) WriteOption {
+	return func(o *writeOptions) { o.prettyField = v }
 }
 
 // AlignDelimiters sets whether to pad the keys of a section with spaces so
